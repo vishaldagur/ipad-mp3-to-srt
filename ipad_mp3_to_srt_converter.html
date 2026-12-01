@@ -1,0 +1,806 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>SRT Studio - Free iPad Audio to Subtitle Converter</title>
+    
+    <!-- iPad / iOS Progressive Web App (PWA) Meta Tags -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="SRT Studio">
+    <meta name="theme-color" content="#0f172a">
+    
+    <!-- Dynamic Manifest & Apple Touch Icon via Data URI -->
+    <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'><rect width='180' height='180' rx='40' fill='%232563eb'/><text x='50%' y='54%' font-family='sans-serif' font-weight='bold' font-size='64' fill='white' text-anchor='middle' dominant-baseline='middle'>SRT</text></svg>">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['-apple-system', 'BlinkMacSystemFont', 'Inter', 'Segoe UI', 'Roboto', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <style>
+        /* Custom scrollbar & touch improvements for iPad */
+        body {
+            -webkit-tap-highlight-color: transparent;
+            overscroll-behavior-y: none;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.5);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(71, 85, 105, 0.8);
+            border-radius: 9999px;
+        }
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(59, 130, 246, 0.5); }
+            50% { border-color: rgba(59, 130, 246, 1); }
+        }
+        .drag-active {
+            animation: pulse-border 1.5s infinite;
+            background-color: rgba(30, 58, 138, 0.25) !important;
+        }
+    </style>
+</head>
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col selection:bg-blue-500 selection:text-white">
+
+    <!-- Toast Notification Container (Replaces alert()) -->
+    <div id="toast-container" class="fixed top-4 right-4 left-4 sm:left-auto sm:w-96 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="sticky top-0 z-30 bg-slate-900/80 backdrop-blur-md border-b border-slate-800 px-4 sm:px-6 py-4">
+        <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z"/>
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                        SRT Studio
+                        <span class="text-xs font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">100% Free & Local</span>
+                    </h1>
+                    <p class="text-xs text-slate-400">iPad Offline AI Audio-to-Subtitle Converter</p>
+                </div>
+            </div>
+
+            <!-- Storage & Auto-Delete Badge -->
+            <div class="flex items-center gap-2 bg-slate-800/80 border border-slate-700/80 px-3 py-2 rounded-xl text-xs">
+                <span class="w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
+                <span class="text-slate-300">Auto-Delete: <strong class="text-amber-300">5 Hours</strong></span>
+                <span class="text-slate-600">|</span>
+                <span id="storage-usage" class="text-slate-400">0 KB used</span>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        
+        <!-- Left Column: Controls & Audio Uploader (7 cols on lg) -->
+        <div class="lg:col-span-7 flex flex-col gap-6">
+            
+            <!-- Step 1: Configuration Card -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl">
+                <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 mb-4 flex items-center gap-2">
+                    <span class="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center text-xs font-bold">1</span>
+                    Subtitle & AI Settings
+                </h2>
+                
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <!-- Language Selector -->
+                    <div>
+                        <label for="language-select" class="block text-sm font-medium text-slate-300 mb-1.5">Audio Language</label>
+                        <select id="language-select" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                            <option value="auto">Auto-Detect (Recommended)</option>
+                            <option value="english">English</option>
+                            <option value="hindi">Hindi (हिंदी / Hinglish)</option>
+                        </select>
+                    </div>
+
+                    <!-- Max Words Per Line Selector -->
+                    <div>
+                        <label for="words-per-line" class="block text-sm font-medium text-slate-300 mb-1.5">Words Per Subtitle Screen</label>
+                        <select id="words-per-line" class="w-full bg-slate-800 border border-slate-700 text-white rounded-xl px-4 py-3 text-base focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                            <option value="3">3 Words (Fast Reels / Shorts)</option>
+                            <option value="6" selected>6 Words (Balanced Standard)</option>
+                            <option value="10">10 Words (YouTube / Long Form)</option>
+                            <option value="0">Full Sentence (Natural Phrases)</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Step 2: Audio Uploader Card -->
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex-1 flex flex-col justify-between">
+                <div>
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-blue-500/20 text-blue-400 flex items-center justify-center text-xs font-bold">2</span>
+                            Select MP3 Audio File
+                        </h2>
+                        <button id="demo-btn" type="button" class="text-xs font-medium text-blue-400 hover:text-blue-300 bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/20 px-3 py-1.5 rounded-lg transition active:scale-95">
+                            ⚡ Try Instant Demo
+                        </button>
+                    </div>
+
+                    <!-- Drag & Drop / File Picker Area -->
+                    <div id="drop-zone" class="relative border-2 border-dashed border-slate-700 hover:border-blue-500 rounded-2xl p-8 text-center transition-all cursor-pointer bg-slate-800/30 flex flex-col items-center justify-center min-h-[210px]">
+                        <input type="file" id="audio-input" accept=".mp3,.wav,.m4a,.ogg,audio/*" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer">
+                        
+                        <div class="w-14 h-14 rounded-2xl bg-slate-800 border border-slate-700 flex items-center justify-center mb-4 text-blue-400 shadow-inner">
+                            <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3"/>
+                            </svg>
+                        </div>
+                        
+                        <p class="text-base font-semibold text-white mb-1">Tap to choose MP3 from iPad Files</p>
+                        <p class="text-xs text-slate-400 max-w-xs">Supports MP3, M4A, WAV. Audio stays 100% on your iPad and is flushed from RAM immediately after conversion.</p>
+                    </div>
+                </div>
+
+                <!-- Processing & Progress Section (Hidden by default) -->
+                <div id="progress-panel" class="hidden mt-5 bg-slate-800/80 border border-slate-700 rounded-xl p-4">
+                    <div class="flex items-center justify-between mb-2">
+                        <span id="status-title" class="text-sm font-semibold text-blue-400 flex items-center gap-2">
+                            <svg class="animate-spin h-4 w-4 text-blue-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                                <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                            </svg>
+                            Initializing AI Engine...
+                        </span>
+                        <span id="status-percent" class="text-xs font-mono font-bold text-slate-300">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-900 rounded-full h-2.5 overflow-hidden border border-slate-700/50">
+                        <div id="progress-bar" class="bg-gradient-to-r from-blue-500 to-indigo-500 h-2.5 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                    <p id="status-detail" class="text-xs text-slate-400 mt-2">First run downloads Whisper AI (~75MB) and caches it offline in Safari.</p>
+                </div>
+
+                <!-- Privacy & Memory Guarantee Footer -->
+                <div class="mt-5 pt-4 border-t border-slate-800 flex items-center justify-between text-xs text-slate-400">
+                    <span class="flex items-center gap-1.5">
+                        <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/>
+                        </svg>
+                        Zero MP3 Storage (RAM Flushed)
+                    </span>
+                    <span id="model-cache-badge" class="text-slate-500">AI Model: Ready</span>
+                </div>
+            </section>
+        </div>
+
+        <!-- Right Column: Generated SRT Files & 5-Hour Auto-Delete Vault (5 cols on lg) -->
+        <div class="lg:col-span-5 flex flex-col gap-6">
+            <section class="bg-slate-900 border border-slate-800 rounded-2xl p-5 shadow-xl flex-1 flex flex-col">
+                <div class="flex items-center justify-between mb-4">
+                    <div>
+                        <h2 class="text-sm font-semibold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                            <span class="w-6 h-6 rounded-full bg-emerald-500/20 text-emerald-400 flex items-center justify-center text-xs font-bold">3</span>
+                            Temporary SRT Vault
+                        </h2>
+                        <p class="text-xs text-slate-500 mt-0.5">Files auto-delete in 5 hours to save iPad space</p>
+                    </div>
+                    <button id="clear-all-btn" type="button" class="hidden text-xs text-rose-400 hover:text-rose-300 bg-rose-500/10 hover:bg-rose-500/20 px-2.5 py-1.5 rounded-lg border border-rose-500/20 transition">
+                        Delete All
+                    </button>
+                </div>
+
+                <!-- Files List Container -->
+                <div id="srt-list" class="flex-1 flex flex-col gap-3 overflow-y-auto max-h-[540px] pr-1">
+                    <!-- Empty State -->
+                    <div id="empty-state" class="flex-1 flex flex-col items-center justify-center text-center py-12 px-4 border border-dashed border-slate-800 rounded-xl">
+                        <div class="w-12 h-12 rounded-full bg-slate-800/80 flex items-center justify-center text-slate-500 mb-3">
+                            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                            </svg>
+                        </div>
+                        <p class="text-sm font-medium text-slate-300">No active SRT files</p>
+                        <p class="text-xs text-slate-500 mt-1">Converted subtitles appear here with a 5-hour auto-cleanup timer.</p>
+                    </div>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- SRT Preview Modal -->
+    <div id="preview-modal" class="fixed inset-0 z-50 hidden bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-2xl w-full p-5 shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="flex items-center justify-between pb-3 border-b border-slate-800">
+                <h3 id="modal-title" class="font-semibold text-white truncate pr-4">subtitle.srt</h3>
+                <button id="close-modal-btn" class="p-2 rounded-lg bg-slate-800 text-slate-400 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
+                    </svg>
+                </button>
+            </div>
+            <pre id="modal-content" class="flex-1 overflow-y-auto bg-slate-950 p-4 rounded-xl my-4 text-xs sm:text-sm font-mono text-slate-300 whitespace-pre-wrap border border-slate-800"></pre>
+            <div class="flex justify-end gap-3">
+                <button id="modal-copy-btn" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium transition">Copy Text</button>
+                <button id="modal-download-btn" class="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-medium transition">Download .SRT</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Application Script (ES Module with Transformers.js) -->
+    <script type="module">
+        import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.0.0';
+
+        // Configure Transformers.js for iPad Safari Browser Cache
+        env.allowLocalModels = false;
+        env.useBrowserCache = true;
+
+        // Constants
+        const DB_NAME = 'SRTStudioVaultDB';
+        const DB_VERSION = 1;
+        const STORE_NAME = 'srt_files';
+        const FIVE_HOURS_MS = 5 * 60 * 60 * 1000; // 5 Hours in milliseconds
+
+        // State Variables
+        let transcriber = null;
+        let isProcessing = false;
+        let activeModalItem = null;
+
+        // DOM Elements
+        const dropZone = document.getElementById('drop-zone');
+        const audioInput = document.getElementById('audio-input');
+        const languageSelect = document.getElementById('language-select');
+        const wordsPerLineSelect = document.getElementById('words-per-line');
+        const progressPanel = document.getElementById('progress-panel');
+        const statusTitle = document.getElementById('status-title');
+        const statusPercent = document.getElementById('status-percent');
+        const progressBar = document.getElementById('progress-bar');
+        const statusDetail = document.getElementById('status-detail');
+        const srtList = document.getElementById('srt-list');
+        const emptyState = document.getElementById('empty-state');
+        const storageUsageEl = document.getElementById('storage-usage');
+        const clearAllBtn = document.getElementById('clear-all-btn');
+        const demoBtn = document.getElementById('demo-btn');
+
+        // Modal Elements
+        const previewModal = document.getElementById('preview-modal');
+        const modalTitle = document.getElementById('modal-title');
+        const modalContent = document.getElementById('modal-content');
+        const closeModalBtn = document.getElementById('close-modal-btn');
+        const modalCopyBtn = document.getElementById('modal-copy-btn');
+        const modalDownloadBtn = document.getElementById('modal-download-btn');
+
+        // ==========================================
+        // 1. TOAST NOTIFICATION SYSTEM
+        // ==========================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                info: 'bg-slate-800 border-blue-500/50 text-slate-100',
+                success: 'bg-slate-800 border-emerald-500/50 text-emerald-300',
+                warning: 'bg-slate-800 border-amber-500/50 text-amber-300',
+                error: 'bg-slate-800 border-rose-500/50 text-rose-300'
+            };
+
+            toast.className = `pointer-events-auto border-l-4 ${colors[type] || colors.info} px-4 py-3 rounded-xl shadow-2xl text-sm font-medium flex items-center justify-between gap-3 transition-all duration-300 transform translate-y-0 opacity-100`;
+            toast.innerHTML = `<span>${message}</span>`;
+            
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(-10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // ==========================================
+        // 2. INDEXEDDB STORAGE & 5-HOUR AUTO-DELETE
+        // ==========================================
+        function openDB() {
+            return new Promise((resolve, reject) => {
+                const request = indexedDB.open(DB_NAME, DB_VERSION);
+                request.onupgradeneeded = (e) => {
+                    const db = e.target.result;
+                    if (!db.objectStoreNames.contains(STORE_NAME)) {
+                        db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+                    }
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error);
+            });
+        }
+
+        async function saveSRTToVault(filename, srtContent) {
+            const db = await openDB();
+            const now = Date.now();
+            const record = {
+                id: 'srt_' + now + '_' + Math.random().toString(36).substring(2, 7),
+                filename: filename.replace(/\.[^/.]+$/, "") + '.srt',
+                content: srtContent,
+                sizeBytes: new Blob([srtContent]).size,
+                createdAt: now,
+                expiresAt: now + FIVE_HOURS_MS // Exact 5-hour auto-delete timestamp
+            };
+
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                tx.objectStore(STORE_NAME).put(record);
+                tx.oncomplete = () => resolve(record);
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        async function getAllSRTFiles() {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readonly');
+                const req = tx.objectStore(STORE_NAME).getAll();
+                req.onsuccess = () => resolve(req.result || []);
+                req.onerror = () => reject(req.error);
+            });
+        }
+
+        async function deleteSRTFile(id) {
+            const db = await openDB();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(STORE_NAME, 'readwrite');
+                tx.objectStore(STORE_NAME).delete(id);
+                tx.oncomplete = () => resolve();
+                tx.onerror = () => reject(tx.error);
+            });
+        }
+
+        // Purge expired files (> 5 hours old)
+        async function purgeExpiredFiles() {
+            try {
+                const files = await getAllSRTFiles();
+                const now = Date.now();
+                let deletedCount = 0;
+
+                for (const file of files) {
+                    if (now >= file.expiresAt) {
+                        await deleteSRTFile(file.id);
+                        deletedCount++;
+                    }
+                }
+
+                if (deletedCount > 0) {
+                    showToast(`Auto-Cleanup: ${deletedCount} expired SRT file(s) deleted to save iPad space.`, 'warning');
+                    await renderVaultUI();
+                }
+            } catch (err) {
+                console.error('Cleanup error:', err);
+            }
+        }
+
+        // Format remaining countdown time (e.g. 04h 59m 42s)
+        function formatCountdown(msRemaining) {
+            if (msRemaining <= 0) return 'Expiring...';
+            const totalSeconds = Math.floor(msRemaining / 1000);
+            const hours = Math.floor(totalSeconds / 3600);
+            const minutes = Math.floor((totalSeconds % 3600) / 60);
+            const seconds = totalSeconds % 60;
+            return `${String(hours).padStart(2, '0')}h ${String(minutes).padStart(2, '0')}m ${String(seconds).padStart(2, '0')}s`;
+        }
+
+        function formatBytes(bytes) {
+            if (bytes < 1024) return bytes + ' B';
+            return (bytes / 1024).toFixed(1) + ' KB';
+        }
+
+        // Render the Vault list
+        async function renderVaultUI() {
+            const files = await getAllSRTFiles();
+            files.sort((a, b) => b.createdAt - a.createdAt);
+
+            // Update storage counter
+            const totalBytes = files.reduce((acc, f) => acc + f.sizeBytes, 0);
+            storageUsageEl.textContent = `${formatBytes(totalBytes)} used`;
+
+            if (files.length === 0) {
+                srtList.innerHTML = '';
+                srtList.appendChild(emptyState);
+                emptyState.classList.remove('hidden');
+                clearAllBtn.classList.add('hidden');
+                return;
+            }
+
+            emptyState.classList.add('hidden');
+            clearAllBtn.classList.remove('hidden');
+            srtList.innerHTML = '';
+
+            const now = Date.now();
+
+            files.forEach(file => {
+                const remaining = file.expiresAt - now;
+                const card = document.createElement('div');
+                card.className = 'bg-slate-800/70 border border-slate-700/80 rounded-xl p-4 flex flex-col gap-3 transition hover:border-slate-600';
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2">
+                        <div class="min-w-0 flex-1">
+                            <h3 class="text-sm font-semibold text-white truncate" title="${file.filename}">${file.filename}</h3>
+                            <div class="flex flex-wrap items-center gap-2 mt-1 text-xs">
+                                <span class="text-slate-400">${formatBytes(file.sizeBytes)}</span>
+                                <span class="text-slate-600">•</span>
+                                <span class="text-amber-400 font-mono flex items-center gap-1" data-expires="${file.expiresAt}">
+                                    ⏳ ${formatCountdown(remaining)}
+                                </span>
+                            </div>
+                        </div>
+                        <button class="delete-btn p-2 rounded-lg bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 transition" title="Delete Now to Free Space">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/>
+                            </svg>
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-3 gap-2 pt-1">
+                        <button class="preview-btn py-2 px-3 rounded-lg bg-slate-700/70 hover:bg-slate-700 text-slate-200 text-xs font-medium transition">
+                            Preview
+                        </button>
+                        <button class="copy-btn py-2 px-3 rounded-lg bg-slate-700/70 hover:bg-slate-700 text-slate-200 text-xs font-medium transition">
+                            Copy
+                        </button>
+                        <button class="download-btn py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold transition shadow-sm">
+                            Download
+                        </button>
+                    </div>
+                `;
+
+                // Event Listeners for Card Buttons
+                card.querySelector('.delete-btn').addEventListener('click', async () => {
+                    await deleteSRTFile(file.id);
+                    showToast('SRT file deleted immediately.', 'info');
+                    renderVaultUI();
+                });
+
+                card.querySelector('.preview-btn').addEventListener('click', () => {
+                    activeModalItem = file;
+                    modalTitle.textContent = file.filename;
+                    modalContent.textContent = file.content;
+                    previewModal.classList.remove('hidden');
+                });
+
+                card.querySelector('.copy-btn').addEventListener('click', () => {
+                    copyTextFallback(file.content);
+                });
+
+                card.querySelector('.download-btn').addEventListener('click', () => {
+                    downloadSRTFile(file.filename, file.content);
+                });
+
+                srtList.appendChild(card);
+            });
+        }
+
+        // Live Countdown Ticker (updates every second)
+        setInterval(() => {
+            const timers = document.querySelectorAll('[data-expires]');
+            const now = Date.now();
+            let needsPurge = false;
+
+            timers.forEach(el => {
+                const expiresAt = Number(el.getAttribute('data-expires'));
+                const diff = expiresAt - now;
+                if (diff <= 0) {
+                    needsPurge = true;
+                } else {
+                    el.textContent = `⏳ ${formatCountdown(diff)}`;
+                }
+            });
+
+            if (needsPurge) {
+                purgeExpiredFiles();
+            }
+        }, 1000);
+
+        // Background cleanup check every 30 seconds
+        setInterval(purgeExpiredFiles, 30000);
+
+        // ==========================================
+        // 3. AUDIO DECODING & MEMORY FLUSHING
+        // ==========================================
+        async function decodeAudioTo16kHzMono(file) {
+            // Decode using Web Audio API at Whisper's required 16000Hz sample rate
+            const arrayBuffer = await file.arrayBuffer();
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
+            const audioBuffer = await audioCtx.decodeAudioData(arrayBuffer);
+            
+            // Extract mono channel data
+            const channelData = audioBuffer.getChannelData(0);
+            const float32Copy = new Float32Array(channelData);
+
+            // Immediately close AudioContext to free iPad RAM
+            if (audioCtx.state !== 'closed') {
+                await audioCtx.close();
+            }
+            return float32Copy;
+        }
+
+        // ==========================================
+        // 4. SRT TIMESTAMP & CHUNKING FORMATTER
+        // ==========================================
+        function formatSRTTime(seconds) {
+            if (seconds === null || seconds === undefined || isNaN(seconds)) seconds = 0;
+            const hrs = Math.floor(seconds / 3600);
+            const mins = Math.floor((seconds % 3600) / 60);
+            const secs = Math.floor(seconds % 60);
+            const ms = Math.round((seconds - Math.floor(seconds)) * 1000);
+
+            return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
+        }
+
+        function buildSRTFromChunks(chunks, maxWordsPerLine) {
+            if (!chunks || chunks.length === 0) return '';
+
+            let srtBlocks = [];
+            let counter = 1;
+
+            // If user selected "Full Sentence" (0) or chunks lack word-level granularity
+            if (maxWordsPerLine === 0) {
+                chunks.forEach(chunk => {
+                    const start = chunk.timestamp[0] ?? 0;
+                    const end = chunk.timestamp[1] ?? (start + 2.0);
+                    const text = chunk.text.trim();
+                    if (text) {
+                        srtBlocks.push(`${counter++}\n${formatSRTTime(start)} --> ${formatSRTTime(end)}\n${text}`);
+                    }
+                });
+                return srtBlocks.join('\n\n') + '\n';
+            }
+
+            // Group word-level timestamps into fixed word counts (e.g., 3, 6, or 10 words)
+            for (let i = 0; i < chunks.length; i += maxWordsPerLine) {
+                const slice = chunks.slice(i, i + maxWordsPerLine);
+                const start = slice[0].timestamp[0] ?? 0;
+                const lastChunk = slice[slice.length - 1];
+                const end = lastChunk.timestamp[1] ?? (start + 1.5);
+                const text = slice.map(c => c.text.trim()).join(' ').replace(/\s+/g, ' ').trim();
+
+                if (text) {
+                    srtBlocks.push(`${counter++}\n${formatSRTTime(start)} --> ${formatSRTTime(end)}\n${text}`);
+                }
+            }
+
+            return srtBlocks.join('\n\n') + '\n';
+        }
+
+        // ==========================================
+        // 5. WHISPER AI PIPELINE EXECUTION
+        // ==========================================
+        async function loadWhisperModel() {
+            if (transcriber) return transcriber;
+
+            updateProgress('Downloading Whisper AI Model (1st time only)...', 10, 'Cached permanently in Safari after first download (~75 MB).');
+
+            // Using whisper-tiny multilingual for fast performance & low RAM usage on iPad
+            transcriber = await pipeline('automatic-speech-recognition', 'Xenova/whisper-tiny', {
+                progress_callback: (data) => {
+                    if (data.status === 'progress' && data.progress) {
+                        const pct = Math.round(data.progress);
+                        updateProgress(`Downloading AI Model: ${pct}%`, pct, `Loading ${data.file || 'model weights'}...`);
+                    }
+                }
+            });
+
+            document.getElementById('model-cache-badge').textContent = 'AI Model: Cached Offline';
+            document.getElementById('model-cache-badge').classList.replace('text-slate-500', 'text-emerald-400');
+            return transcriber;
+        }
+
+        function updateProgress(title, percent, detail) {
+            progressPanel.classList.remove('hidden');
+            statusTitle.innerHTML = `
+                <svg class="animate-spin h-4 w-4 text-blue-400" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
+                    <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                </svg>
+                ${title}
+            `;
+            statusPercent.textContent = `${percent}%`;
+            progressBar.style.width = `${percent}%`;
+            if (detail) statusDetail.textContent = detail;
+        }
+
+        async function processAudioFile(file) {
+            if (isProcessing) {
+                showToast('Please wait for the current audio to finish.', 'warning');
+                return;
+            }
+
+            isProcessing = true;
+            let audioFloat32 = null;
+
+            try {
+                // Step 1: Load AI Model
+                const model = await loadWhisperModel();
+
+                // Step 2: Decode Audio
+                updateProgress('Decoding MP3 Audio...', 45, `Processing "${file.name}" in iPad memory...`);
+                audioFloat32 = await decodeAudioTo16kHzMono(file);
+
+                // Step 3: Run Whisper Transcription with Word Timestamps
+                updateProgress('Generating Subtitles...', 75, 'Converting speech to timestamps locally on iPad...');
+                
+                const selectedLang = languageSelect.value;
+                const maxWords = parseInt(wordsPerLineSelect.value, 10);
+
+                const options = {
+                    chunk_length_s: 30,
+                    stride_length_s: 5,
+                    return_timestamps: maxWords === 0 ? true : 'word',
+                };
+
+                if (selectedLang !== 'auto') {
+                    options.language = selectedLang;
+                    options.task = 'transcribe';
+                }
+
+                const result = await model(audioFloat32, options);
+
+                // Step 4: Flush Audio RAM immediately
+                audioFloat32 = null;
+                audioInput.value = '';
+
+                // Step 5: Format to SRT
+                updateProgress('Formatting .SRT File...', 95, 'Applying subtitle line limits & 5-hour expiry...');
+                const chunks = result.chunks || [{ timestamp: [0, 5], text: result.text }];
+                const srtOutput = buildSRTFromChunks(chunks, maxWords);
+
+                if (!srtOutput.trim()) {
+                    throw new Error('No speech detected in this audio file.');
+                }
+
+                // Step 6: Save to 5-Hour Auto-Delete Vault
+                await saveSRTToVault(file.name, srtOutput);
+                await renderVaultUI();
+
+                updateProgress('Completed!', 100, 'MP3 flushed from RAM. SRT saved for 5 hours.');
+                showToast('SRT file created! Auto-deletes in 5 hours.', 'success');
+
+                setTimeout(() => {
+                    progressPanel.classList.add('hidden');
+                }, 2500);
+
+            } catch (error) {
+                console.error(error);
+                showToast(`Error: ${error.message || 'Failed to process audio'}`, 'error');
+                progressPanel.classList.add('hidden');
+            } finally {
+                audioFloat32 = null; // Ensure memory release
+                isProcessing = false;
+            }
+        }
+
+        // ==========================================
+        // 6. DEMO MODE & HELPER UTILITIES
+        // ==========================================
+        demoBtn.addEventListener('click', async () => {
+            const maxWords = parseInt(wordsPerLineSelect.value, 10);
+            const demoWords = [
+                { timestamp: [0.0, 0.6], text: 'Welcome' },
+                { timestamp: [0.6, 1.0], text: 'to' },
+                { timestamp: [1.0, 1.5], text: 'SRT' },
+                { timestamp: [1.5, 2.2], text: 'Studio' },
+                { timestamp: [2.2, 2.7], text: 'on' },
+                { timestamp: [2.7, 3.4], text: 'your' },
+                { timestamp: [3.4, 4.1], text: 'iPad!' },
+                { timestamp: [4.3, 4.9], text: 'This' },
+                { timestamp: [4.9, 5.5], text: 'subtitle' },
+                { timestamp: [5.5, 6.1], text: 'file' },
+                { timestamp: [6.1, 6.6], text: 'will' },
+                { timestamp: [6.6, 7.4], text: 'automatically' },
+                { timestamp: [7.4, 8.1], text: 'delete' },
+                { timestamp: [8.1, 8.6], text: 'in' },
+                { timestamp: [8.6, 9.2], text: 'five' },
+                { timestamp: [9.2, 10.0], text: 'hours.' }
+            ];
+
+            const srtText = buildSRTFromChunks(demoWords, maxWords === 0 ? 8 : maxWords);
+            await saveSRTToVault('sample_ipad_demo.mp3', srtText);
+            await renderVaultUI();
+            showToast('Demo SRT generated! Check the 5-hour countdown.', 'success');
+        });
+
+        function downloadSRTFile(filename, content) {
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast(`Downloaded ${filename}`, 'success');
+        }
+
+        function copyTextFallback(text) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast('SRT text copied to iPad clipboard!', 'success');
+            } catch (err) {
+                showToast('Failed to copy text.', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // ==========================================
+        // 7. EVENT LISTENERS & INITIALIZATION
+        // ==========================================
+        audioInput.addEventListener('change', (e) => {
+            if (e.target.files && e.target.files[0]) {
+                processAudioFile(e.target.files[0]);
+            }
+        });
+
+        // Drag and Drop events
+        ['dragenter', 'dragover'].forEach(evt => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                dropZone.classList.add('drag-active');
+            });
+        });
+
+        ['dragleave', 'drop'].forEach(evt => {
+            dropZone.addEventListener(evt, (e) => {
+                e.preventDefault();
+                dropZone.classList.remove('drag-active');
+            });
+        });
+
+        dropZone.addEventListener('drop', (e) => {
+            if (e.dataTransfer.files && e.dataTransfer.files[0]) {
+                processAudioFile(e.dataTransfer.files[0]);
+            }
+        });
+
+        clearAllBtn.addEventListener('click', async () => {
+            const files = await getAllSRTFiles();
+            for (const f of files) {
+                await deleteSRTFile(f.id);
+            }
+            renderVaultUI();
+            showToast('All temporary SRT files deleted.', 'info');
+        });
+
+        // Modal controls
+        closeModalBtn.addEventListener('click', () => previewModal.classList.add('hidden'));
+        previewModal.addEventListener('click', (e) => {
+            if (e.target === previewModal) previewModal.classList.add('hidden');
+        });
+        modalCopyBtn.addEventListener('click', () => {
+            if (activeModalItem) copyTextFallback(activeModalItem.content);
+        });
+        modalDownloadBtn.addEventListener('click', () => {
+            if (activeModalItem) downloadSRTFile(activeModalItem.filename, activeModalItem.content);
+        });
+
+        // On App Launch: Immediately purge expired files and render UI
+        window.addEventListener('DOMContentLoaded', async () => {
+            await purgeExpiredFiles();
+            await renderVaultUI();
+        });
+    </script>
+</body>
+</html>
